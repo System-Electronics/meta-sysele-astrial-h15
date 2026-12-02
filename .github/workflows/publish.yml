@@ -148,6 +148,29 @@ jobs:
             md5sum "${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz" > "${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz.md5"
           fi
 
+      - name: Remove stale continuous release assets from an earlier naming scheme
+        # softprops/action-gh-release only adds or replaces an asset with the
+        # exact same name: if these filenames are ever renamed again, the old
+        # ones would otherwise stay attached to the continuous release
+        # forever instead of being replaced. Keeps only the names this job
+        # could ever produce for this tag, not just what this run produced:
+        # a run with sbom=none must not delete a still-valid SBOM archive
+        # from an earlier run.
+        if: inputs.release == 'continuous'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          KEEP="${{ env.ARCHIVE_NAME }}.tar.gz ${{ env.ARCHIVE_NAME }}.tar.gz.md5 ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz.md5"
+          gh api "repos/${{ github.repository }}/releases/tags/continuous" --jq '.assets[].name' 2>/dev/null \
+            | while read -r NAME; do
+                case " $KEEP " in
+                  *" $NAME "*) ;;
+                  *) echo "Removing stale asset: $NAME"
+                     gh release delete-asset continuous "$NAME" -R "${{ github.repository }}" -y ;;
+                esac
+              done || echo "No continuous release yet, nothing to clean up."
+
       - name: Update the continuous prerelease
         if: inputs.release == 'continuous'
         uses: softprops/action-gh-release@v3
