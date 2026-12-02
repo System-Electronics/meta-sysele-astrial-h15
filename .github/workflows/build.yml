@@ -109,8 +109,11 @@ jobs:
             meta-sysele-bsp/conf/layer.conf)
           POKY_REF=$(awk '/^  poky:/{f=1} f && /refspec:/{sub(/.*refspec:[ \t]*/,""); print; exit}' \
             meta-sysele-bsp/kas/astrial-h15-machine.yml)
+          META_HAILO_REF=$(awk '/^  meta-hailo:/{f=1} f && /refspec:/{sub(/.*refspec:[ \t]*/,""); print; exit}' \
+            meta-sysele-bsp/kas/astrial-h15-vpu-base.yml)
           echo "YOCTO_CODENAME=$YOCTO_CODENAME" >> "$GITHUB_ENV"
           echo "POKY_REF=$POKY_REF" >> "$GITHUB_ENV"
+          echo "META_HAILO_REF=$META_HAILO_REF" >> "$GITHUB_ENV"
 
           # Clone the official Hailo 1.12 repository
           HAILO_SOC_TAG=1.12.0
@@ -118,6 +121,12 @@ jobs:
           git clone --branch "$HAILO_SOC_TAG" --single-branch \
             https://github.com/hailo-ai/meta-hailo-soc.git
           cd meta-hailo-soc
+
+          # "$HAILO_SOC_TAG" names a branch, not a tag: meta-hailo-soc has no
+          # tag by that name, so `git describe` would report an unrelated,
+          # misleading tag instead. The commit actually checked out is the
+          # only thing worth measuring here.
+          echo "HAILO_SOC_COMMIT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
           # Copy the checked out meta-sysele-bsp into the correct location
           cp -r ../meta-sysele-bsp ./meta-sysele-bsp
@@ -269,7 +278,7 @@ jobs:
             exit 1
           fi
 
-      - name: Read the kernel version actually built
+      - name: Read the kernel and HailoRT versions actually built
         # Measured, not hand-typed, for the release notes: read directly from
         # the build's own deploy dir, while it still has the full content.
         # Artifact upload further down only carries an explicit file list,
@@ -278,7 +287,9 @@ jobs:
         run: |
           MANIFEST=$(ls meta-hailo-soc/build/tmp/deploy/images/astrial-h15/core-image-hailo-dev-astrial-h15-*.rootfs.manifest | head -1)
           KERNEL_VER=$(awk '$1 ~ /^kernel-[0-9]/ { sub(/-r[0-9]+$/, "", $3); print $3; exit }' "$MANIFEST")
+          HAILORT_VER=$(awk '$1 == "hailortcli" { sub(/-r[0-9]+$/, "", $3); print $3; exit }' "$MANIFEST")
           echo "KERNEL_VER=$KERNEL_VER" >> "$GITHUB_ENV"
+          echo "HAILORT_VER=$HAILORT_VER" >> "$GITHUB_ENV"
 
       - name: Collect Failed Task Logs
         if: failure()
@@ -672,9 +683,10 @@ jobs:
 
           **Stack:**
           - Yocto: ${{ env.YOCTO_CODENAME }} (poky `${{ env.POKY_REF }}`)
-          - meta-hailo: `kirkstone_v5.3.0`
-          - Hailo Vision Processor package: ${{ env.HAILO_SOC_TAG }}
+          - meta-hailo: `${{ env.META_HAILO_REF }}`
+          - Hailo Vision Processor package: ${{ env.HAILO_SOC_TAG }} (commit `${{ env.HAILO_SOC_COMMIT }}`)
           - Kernel: ${{ env.KERNEL_VER }}
+          - HailoRT: ${{ env.HAILORT_VER }}
 
           **Build Information:**
           - Branch: ${{ github.ref_name }}
