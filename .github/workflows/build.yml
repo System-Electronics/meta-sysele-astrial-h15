@@ -1,22 +1,12 @@
 name: Astrial H15 Yocto Build (reusable)
 
-# Reusable build. One place for the build logic; callers decide:
-#   release   -> what to publish: none, continuous, or tagged
-#   use_cache -> whether to use GitHub Actions Cache for SSTATE_DIR + DL_DIR (dev builds)
-#   ref       -> branch/commit to build (used by the bump workflow to validate bump/* branches)
-#
-# Three release channels:
-#   none        ephemeral run artifacts only. Dev builds and bump validation.
-#   continuous  overwrites the single "continuous" prerelease: same URL for the
-#               latest build, no new tag, no accumulation.
-#   tagged      a real release on the tag that triggered the workflow (v1.2.0, v1.2.0-rc1).
+# Pure build. One place for the build logic; callers decide what to do with
+# its outputs and run artifacts: dev-build.yml (nothing further), main.yml and
+# release.yml (publish.yml), bump-poky.yml (validation only). No publishing
+# happens here; see publish.yml for that.
 on:
   workflow_call:
     inputs:
-      release:
-        description: "none = artifacts only; continuous = overwrite the continuous prerelease; tagged = release on the tag."
-        type: string
-        default: 'none'
       use_cache:
         description: "If true, use GitHub Actions Cache for sstate-cache + downloads (dev builds)."
         type: boolean
@@ -30,16 +20,47 @@ on:
         type: string
         required: false
         default: ''
-      changelog:
-        description: "Changelog text for a tagged release body, read from the annotated tag's message."
+      version:
+        description: "Human-readable version baked into /etc/os-release as ASTRIAL_VERSION. Empty = not set (dev/continuous builds)."
         type: string
         required: false
         default: ''
+    outputs:
+      yocto_codename:
+        description: "Yocto release codename declared by the layer (LAYERSERIES_COMPAT)"
+        value: ${{ jobs.build.outputs.yocto_codename }}
+      poky_ref:
+        description: "poky ref the build was made against"
+        value: ${{ jobs.build.outputs.poky_ref }}
+      meta_hailo_ref:
+        description: "meta-hailo ref the build was made against"
+        value: ${{ jobs.build.outputs.meta_hailo_ref }}
+      hailo_soc_tag:
+        description: "Hailo Vision Processor Software Package tag cloned for the build"
+        value: ${{ jobs.build.outputs.hailo_soc_tag }}
+      kernel_version:
+        description: "Kernel package version actually installed in the image"
+        value: ${{ jobs.build.outputs.kernel_version }}
+      hailort_version:
+        description: "HailoRT version actually installed in the image"
+        value: ${{ jobs.build.outputs.hailort_version }}
+      board_tools_version:
+        description: "hailo15_board_tools version expected by program_spi_flash.sh"
+        value: ${{ jobs.build.outputs.board_tools_version }}
 
 jobs:
   build:
     runs-on: self-hosted
-    # Permissions are declared by the caller workflow, not here.
+    # Permissions are declared by the caller workflow, not here: this job
+    # never writes to the repository.
+    outputs:
+      yocto_codename: ${{ steps.setup.outputs.yocto_codename }}
+      poky_ref: ${{ steps.setup.outputs.poky_ref }}
+      meta_hailo_ref: ${{ steps.setup.outputs.meta_hailo_ref }}
+      hailo_soc_tag: ${{ steps.setup.outputs.hailo_soc_tag }}
+      board_tools_version: ${{ steps.setup.outputs.board_tools_version }}
+      kernel_version: ${{ steps.versions.outputs.kernel_version }}
+      hailort_version: ${{ steps.versions.outputs.hailort_version }}
     env:
       # Must match ${TOPDIR}/../../yocto-cache used in kas/astrial-h15-cache.yml.
       YOCTO_CACHE_ROOT: ${{ github.workspace }}/yocto-cache
@@ -102,6 +123,7 @@ jobs:
           df -h "$PERSIST" | tail -1
 
       - name: Setup Build Environment
+        id: setup
         run: |
           # Measured, not hand-typed, for the release notes: read from the
           # checkout instead of keeping a second copy of these values here.
@@ -114,19 +136,28 @@ jobs:
           echo "YOCTO_CODENAME=$YOCTO_CODENAME" >> "$GITHUB_ENV"
           echo "POKY_REF=$POKY_REF" >> "$GITHUB_ENV"
           echo "META_HAILO_REF=$META_HAILO_REF" >> "$GITHUB_ENV"
+          echo "yocto_codename=$YOCTO_CODENAME" >> "$GITHUB_OUTPUT"
+          echo "poky_ref=$POKY_REF" >> "$GITHUB_OUTPUT"
+          echo "meta_hailo_ref=$META_HAILO_REF" >> "$GITHUB_OUTPUT"
+
+          # Read directly from the checkout: the only copy of this script
+          # that matters is the one the release actually ships.
+          BOARD_TOOLS_VERSION=$(sed -n 's/^HAILO_BOARD_TOOLS_VERSION="\(.*\)"$/\1/p' \
+            meta-sysele-bsp/scripts/program_spi_flash.sh)
+          if [ -z "$BOARD_TOOLS_VERSION" ]; then
+            echo "ERROR: no HAILO_BOARD_TOOLS_VERSION in meta-sysele-bsp/scripts/program_spi_flash.sh" >&2
+            echo "       Either the script was moved, or the variable was renamed." >&2
+            exit 1
+          fi
+          echo "board_tools_version=$BOARD_TOOLS_VERSION" >> "$GITHUB_OUTPUT"
 
           # Clone the official Hailo 1.12 repository
           HAILO_SOC_TAG=1.12.0
           echo "HAILO_SOC_TAG=$HAILO_SOC_TAG" >> "$GITHUB_ENV"
+          echo "hailo_soc_tag=$HAILO_SOC_TAG" >> "$GITHUB_OUTPUT"
           git clone --branch "$HAILO_SOC_TAG" --single-branch \
             https://github.com/hailo-ai/meta-hailo-soc.git
           cd meta-hailo-soc
-
-          # "$HAILO_SOC_TAG" names a branch, not a tag: meta-hailo-soc has no
-          # tag by that name, so `git describe` would report an unrelated,
-          # misleading tag instead. The commit actually checked out is the
-          # only thing worth measuring here.
-          echo "HAILO_SOC_COMMIT=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
 
           # Copy the checked out meta-sysele-bsp into the correct location
           cp -r ../meta-sysele-bsp ./meta-sysele-bsp
@@ -254,9 +285,9 @@ jobs:
           export BB_ISOLATE_NETWORK=0
           export BB_NO_NETWORK=0
 
-          # Human-readable BSP version, only set for a tagged release.
-          if [ "${{ inputs.release }}" = "tagged" ]; then
-            export SYSELE_BSP_VERSION="${{ github.ref_name }}"
+          # Human-readable BSP version, only set when the caller provides one.
+          if [ -n "${{ inputs.version }}" ]; then
+            export SYSELE_BSP_VERSION="${{ inputs.version }}"
           fi
           export SYSELE_SBOM="${{ inputs.sbom }}"
           # Used if the nvd-db cache is empty and the database needs downloading.
@@ -279,17 +310,18 @@ jobs:
           fi
 
       - name: Read the kernel and HailoRT versions actually built
-        # Measured, not hand-typed, for the release notes: read directly from
-        # the build's own deploy dir, while it still has the full content.
-        # Artifact upload further down only carries an explicit file list,
-        # which does not include this manifest.
-        if: inputs.release != 'none'
+        # Measured, not hand-typed, for whoever publishes a release from this
+        # build's outputs: read directly from the build's own deploy dir,
+        # while it still has the full content. Artifact upload further down
+        # only carries an explicit file list, which does not include this
+        # manifest.
+        id: versions
         run: |
           MANIFEST=$(ls meta-hailo-soc/build/tmp/deploy/images/astrial-h15/core-image-hailo-dev-astrial-h15-*.rootfs.manifest | head -1)
           KERNEL_VER=$(awk '$1 ~ /^kernel-[0-9]/ { sub(/-r[0-9]+$/, "", $3); print $3; exit }' "$MANIFEST")
           HAILORT_VER=$(awk '$1 == "hailortcli" { sub(/-r[0-9]+$/, "", $3); print $3; exit }' "$MANIFEST")
-          echo "KERNEL_VER=$KERNEL_VER" >> "$GITHUB_ENV"
-          echo "HAILORT_VER=$HAILORT_VER" >> "$GITHUB_ENV"
+          echo "kernel_version=$KERNEL_VER" >> "$GITHUB_OUTPUT"
+          echo "hailort_version=$HAILORT_VER" >> "$GITHUB_OUTPUT"
 
       - name: Collect Failed Task Logs
         if: failure()
@@ -542,221 +574,3 @@ jobs:
           echo "Image and flashing files: ${BUILD_URL:-not produced, the build did not get that far}"
           echo "Build logs:               ${LOGS_URL:-not produced}"
           echo "SBOMs and CVE report:     ${SBOM_URL:-not produced, this build did not make one}"
-
-      - name: Download Build Artifacts for Release
-        if: inputs.release != 'none'
-        uses: actions/download-artifact@v4
-        with:
-          name: astrial-h15-yocto-build
-          path: ./release-files
-
-      - name: Create Compressed Release Archive
-        if: inputs.release != 'none'
-        run: |
-          cd release-files
-          # Flatten the nested directories upload-artifact produces, so the
-          # release archive has files at the top level, not a deep tree.
-          if [ -d "meta-sysele-bsp/scripts" ]; then
-            cp -p meta-sysele-bsp/scripts/* .
-          fi
-          cp -p meta-hailo-soc/build/tmp/deploy/images/astrial-h15/* . 2>/dev/null || true
-          cp -rp meta-hailo-soc/build/tmp/log/cve/* . 2>/dev/null || true
-          rm -rf meta-hailo-soc meta-sysele-bsp
-          chmod +x *.sh *.py hailo15_* uart_* 2>/dev/null || true
-
-          # Fail the step rather than publish an incomplete archive: these
-          # are exactly the files the release notes promise.
-          for f in core-image-hailo-dev-astrial-h15.wic hailo-update-image-astrial-h15.swu \
-                   u-boot-tfa.itb scu_bl_cfg_a.bin program_spi_flash.sh; do
-            [ -e "$f" ] || { echo "ERROR: $f missing from the archive after flattening" >&2; exit 1; }
-          done
-          # Stable name for the continuous release, so the asset is replaced
-          # instead of accumulating. A tagged release includes the tag.
-          if [ "${{ inputs.release }}" = "tagged" ]; then
-            SUFFIX="${{ github.ref_name }}"
-          else
-            SUFFIX="continuous"
-          fi
-          NAME="astrial-h15-yocto-build-$SUFFIX"
-          echo "ARCHIVE_NAME=$NAME" >> "$GITHUB_ENV"
-          # Set unconditionally, even when this build has no SBOM: the
-          # release step below references it regardless of inputs.sbom.
-          echo "SBOM_PREFIX=astrial-h15-$SUFFIX" >> "$GITHUB_ENV"
-
-          # Tag the two standalone deliverables with the version, inserted right
-          # before the extension, so extracting several versions into the same
-          # folder doesn't collide them into one filename. Everything
-          # program_spi_flash.sh touches (scu/u-boot/certificate binaries) keeps
-          # its literal name: that script hardcodes them, and they're always
-          # used together as one set right after extracting, not kept around
-          # loose across versions like the image and the update package are.
-          mkdir ../tar-staging
-          for f in *; do
-            [ -f "$f" ] || continue
-            case "$f" in
-              core-image-hailo-dev-astrial-h15.wic)
-                cp -p "$f" "../tar-staging/core-image-hailo-dev-astrial-h15-$SUFFIX.wic" ;;
-              hailo-update-image-astrial-h15.swu)
-                cp -p "$f" "../tar-staging/hailo-update-image-astrial-h15-$SUFFIX.swu" ;;
-              *)
-                cp -p "$f" ../tar-staging/ ;;
-            esac
-          done
-          tar -czf "../$NAME.tar.gz" -C ../tar-staging .
-          cd ..
-          rm -rf tar-staging
-          ls -lh "$NAME.tar.gz"
-
-      - name: Package the SBOM and CVE report for the release
-        # One tar for the four files, published alongside the image archive so
-        # anyone who only wants the SPDX/CVE data does not have to download
-        # and extract the whole image archive either.
-        if: inputs.release != 'none' && inputs.sbom != 'none'
-        run: |
-          set -euo pipefail
-          if [ "${{ inputs.release }}" = "tagged" ]; then
-            SUFFIX="${{ github.ref_name }}"
-          else
-            SUFFIX="continuous"
-          fi
-          echo "SBOM_PREFIX=astrial-h15-$SUFFIX" >> "$GITHUB_ENV"
-          mkdir sbom-staging
-          cd release-files
-          cp -p core-image-hailo-dev-astrial-h15-build.spdx.json ../sbom-staging/
-          cp -p core-image-hailo-dev-astrial-h15-deployed.spdx.json ../sbom-staging/
-          cp -p cve-summary.json ../sbom-staging/
-          cp -p cve-summary ../sbom-staging/cve-summary.txt
-          cd ..
-          tar -czf "astrial-h15-$SUFFIX-sbom-cve.tar.gz" -C sbom-staging .
-          rm -rf sbom-staging
-          ls -lh "astrial-h15-$SUFFIX-sbom-cve.tar.gz"
-
-      - name: Checksum the release archives
-        if: inputs.release != 'none'
-        run: |
-          set -euo pipefail
-          md5sum "${{ env.ARCHIVE_NAME }}.tar.gz" > "${{ env.ARCHIVE_NAME }}.tar.gz.md5"
-          if [ -f "${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz" ]; then
-            md5sum "${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz" > "${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz.md5"
-          fi
-
-      - name: Read the board tools version expected by the flashing script
-        if: inputs.release != 'none'
-        run: |
-          set -euo pipefail
-          V=$(sed -n 's/^HAILO_BOARD_TOOLS_VERSION="\(.*\)"$/\1/p' \
-              release-files/program_spi_flash.sh)
-          if [ -z "$V" ]; then
-            echo "ERROR: no HAILO_BOARD_TOOLS_VERSION in release-files/program_spi_flash.sh" >&2
-            echo "       Either the script is missing from the archive, or the variable was renamed." >&2
-            exit 1
-          fi
-          echo "BOARD_TOOLS_VERSION=$V" >> "$GITHUB_ENV"
-          echo "board tools version: $V"
-
-      - name: Update the continuous prerelease
-        if: inputs.release == 'continuous'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: continuous
-          target_commitish: ${{ github.sha }}
-          name: Continuous build of ${{ github.ref_name }}
-          body: |
-            Latest automatic build of `${{ github.ref_name }}`. **Not a release.**
-
-            This one entry is rewritten on every build, so the link never changes and no
-            tags accumulate. For a fixed version, take a `v*` release instead.
-
-            - Commit: ${{ github.sha }}
-            - Built: ${{ github.event.head_commit.timestamp }}
-            - Board tools required: `hailo15_board_tools` ${{ env.BOARD_TOOLS_VERSION }},
-              from the Hailo Vision Processor Software Package. See the README.
-          files: |
-            ${{ env.ARCHIVE_NAME }}.tar.gz
-            ${{ env.ARCHIVE_NAME }}.tar.gz.md5
-            ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz
-            ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz.md5
-          prerelease: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Write the release notes
-        # Quoted heredoc: the ${{ }} expressions below are substituted by
-        # Actions before the shell ever sees this, but the changelog text
-        # itself (from the tag message) is not meant to be, so the shell
-        # must not interpret it either (it can contain $ or backticks).
-        # One file, used both as the release body and as a release asset,
-        # so SharePoint packaging can take it as is.
-        if: inputs.release == 'tagged'
-        run: |
-          cat > RELEASE_NOTES.txt <<'NOTES_EOF'
-          ${{ inputs.changelog }}
-
-          **Stack:**
-          - Yocto: ${{ env.YOCTO_CODENAME }} (poky `${{ env.POKY_REF }}`)
-          - meta-hailo: `${{ env.META_HAILO_REF }}`
-          - Hailo Vision Processor package: ${{ env.HAILO_SOC_TAG }} (commit `${{ env.HAILO_SOC_COMMIT }}`)
-          - Kernel: ${{ env.KERNEL_VER }}
-          - HailoRT: ${{ env.HAILORT_VER }}
-
-          **Build Information:**
-          - Branch: ${{ github.ref_name }}
-          - Commit: ${{ github.sha }}
-          - Build Date: ${{ github.event.head_commit.timestamp }}
-
-          **Download and extract ${{ env.ARCHIVE_NAME }}.tar.gz to get:**
-          - `core-image-hailo-dev-astrial-h15-${{ github.ref_name }}.wic`: Complete SD card image for initial provisioning or recovery
-          - `hailo-update-image-astrial-h15-${{ github.ref_name }}.swu`: SWUpdate package for updating an already running device
-          - `fitImage-astrial-h15.bin`: Kernel and device tree
-          - `hailo15_uart_recovery_fw.bin`: UART recovery firmware
-          - `hailo15_scu_bl.bin`: SCU bootloader
-          - `scu_bl_cfg_a.bin`: SCU bootloader configuration
-          - `hailo15_scu_fw.bin`: SCU firmware
-          - `u-boot.dtb.signed`: Signed U-Boot device tree
-          - `u-boot-spl.bin`: U-Boot SPL
-          - `u-boot-initial-env`: U-Boot initial environment
-          - `customer_certificate.bin`: Customer certificate
-          - `u-boot-tfa.itb`: U-Boot TFA
-          - `scu_bl_cfg_b.bin`, `scu_bl_cfg_a_remote_update.bin`: the other SCU bootloader configurations
-          - `RELEASE_NOTES.txt`: this file
-
-          The image and the update package carry the version in their own name;
-          `program_spi_flash.sh` and everything it flashes (SCU, U-Boot,
-          certificate) keep their plain name, since that script hardcodes them
-          and they're only ever used together, right after extracting.
-
-          **`${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz`** holds the SBOM and CVE report, for anyone who
-          wants those and not the whole image archive: `*-build.spdx.json` and `*-deployed.spdx.json`
-          (software bill of materials, SPDX 2.2: **Build** lists every package bitbake built,
-          **Deployed** only what the image ships, which is the one to hand to someone asking what
-          runs on the board), plus `cve-summary.json` and `cve-summary.txt` (the CVE report for the
-          recipes in the image).
-
-          Verify either downloaded archive against its own `.md5` file: `md5sum -c <filename>.md5`.
-
-          **Prerequisite, not included in the archive:** flashing the SPI needs Hailo's
-          `hailo15_board_tools` Python package, version **${{ env.BOARD_TOOLS_VERSION }}**.
-          Take it from the Hailo Vision Processor Software Package for Hailo-15H on the
-          [Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/) and
-          install it as described in the README. `program_spi_flash.sh` checks for it and
-          stops with instructions if it is missing.
-          NOTES_EOF
-
-      - name: Publish the release for the pushed tag
-        if: inputs.release == 'tagged'
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          target_commitish: ${{ github.sha }}
-          name: Astrial H15 BSP ${{ github.ref_name }}
-          body_path: RELEASE_NOTES.txt
-          files: |
-            ${{ env.ARCHIVE_NAME }}.tar.gz
-            ${{ env.ARCHIVE_NAME }}.tar.gz.md5
-            RELEASE_NOTES.txt
-            ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz
-            ${{ env.SBOM_PREFIX }}-sbom-cve.tar.gz.md5
-          # A release candidate is tagged with a -rc suffix, e.g. v1.2.0-rc1.
-          prerelease: ${{ contains(github.ref_name, '-rc') }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

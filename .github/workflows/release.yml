@@ -52,12 +52,28 @@ jobs:
     needs: resolve
     uses: ./.github/workflows/build.yml
     permissions:
-      contents: write
+      contents: read
     with:
-      release: tagged
       use_cache: false
       # The tag build runs cold (no cache), so it regenerates the SBOM
       # rather than pulling it from sstate.
       sbom: standard
+      version: ${{ github.ref_name }}
+    secrets: inherit
+
+  publish:
+    needs: [resolve, build]
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+    with:
+      release: tagged
       changelog: ${{ needs.resolve.outputs.changelog }}
+      yocto_codename: ${{ needs.build.outputs.yocto_codename }}
+      poky_ref: ${{ needs.build.outputs.poky_ref }}
+      meta_hailo_ref: ${{ needs.build.outputs.meta_hailo_ref }}
+      hailo_soc_tag: ${{ needs.build.outputs.hailo_soc_tag }}
+      kernel_version: ${{ needs.build.outputs.kernel_version }}
+      hailort_version: ${{ needs.build.outputs.hailort_version }}
+      board_tools_version: ${{ needs.build.outputs.board_tools_version }}
     secrets: inherit

@@ -37,16 +37,16 @@ jobs:
           set -euo pipefail
           KAS=kas/astrial-h15-machine.yml
 
-          # Ultimo point-release 4.0.x pubblicato su poky.
+          # Latest 4.0.x point-release published on poky.
           LATEST=$(git ls-remote --tags https://git.yoctoproject.org/poky \
             | grep -oP 'yocto-4\.0\.\d+$' | sort -V | tail -1)
-          # Pin attuale nel nostro kas (override sul pin di hailo).
+          # Current pin in our kas (overrides hailo's pin).
           CURRENT=$(grep -oP 'refspec:\s*\Kyocto-4\.0\.\d+' "$KAS" | head -1)
 
-          echo "Pin attuale: ${CURRENT:-<nessuno>} | ultimo upstream: ${LATEST:-<nessuno>}"
+          echo "Current pin: ${CURRENT:-<none>} | latest upstream: ${LATEST:-<none>}"
 
           if [ -z "$LATEST" ] || [ -z "$CURRENT" ]; then
-            echo "::warning::Impossibile determinare i tag (LATEST='$LATEST' CURRENT='$CURRENT'). Salto."
+            echo "::warning::Could not determine the tags (LATEST='$LATEST' CURRENT='$CURRENT'). Skipping."
             echo "bumped=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -65,7 +65,7 @@ jobs:
             exit 0
           fi
 
-          # Aggiorna SOLO il refspec poky nel nostro kas (mai commit raw, mai altri layer).
+          # Update ONLY the poky refspec in our kas (never a raw commit, never another layer).
           sed -i -E "s/refspec: *yocto-4\.0\.[0-9]+/refspec: ${LATEST}/" "$KAS"
           git diff -- "$KAS"
 
@@ -102,7 +102,6 @@ jobs:
       contents: read
     uses: ./.github/workflows/build.yml
     with:
-      release: none
       use_cache: false
       ref: ${{ needs.detect-and-open.outputs.branch }}
     secrets: inherit
