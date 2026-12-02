@@ -2,7 +2,7 @@ name: Astrial H15 Yocto Build and Release
 
 run-name: Astrial H15 Build • ${{ github.ref_name }} • ${{ github.event_name }}
 
-# Official builds: no-cache, end-to-end validation + tag/prerelease publishing.
+# Official builds: no-cache, end-to-end validation + continuous prerelease publishing.
 # The biweekly schedule is a from-scratch validation run.
 on:
   workflow_dispatch:
@@ -13,18 +13,33 @@ on:
       - kirkstone
       - master
   schedule:
-    # Canary: checks that the default branch still builds. Publishes nothing permanent.
+    # Canary: checks that the default branch still builds from scratch.
     - cron: '0 2 1,15 * *'  # Twice a month, 2 AM UTC (only on default branch)
 
 jobs:
   build:
     uses: ./.github/workflows/build.yml
     permissions:
-      contents: write
+      contents: read
     with:
-      release: continuous
       use_cache: false
       # The canary is the only one of the three triggers that runs unattended and
       # without review, so it's the one that must catch a CVE regression on its own.
       sbom: ${{ github.event_name == 'schedule' && 'standard' || 'none' }}
+    secrets: inherit
+
+  publish:
+    needs: build
+    uses: ./.github/workflows/publish.yml
+    permissions:
+      contents: write
+    with:
+      release: continuous
+      yocto_codename: ${{ needs.build.outputs.yocto_codename }}
+      poky_ref: ${{ needs.build.outputs.poky_ref }}
+      meta_hailo_ref: ${{ needs.build.outputs.meta_hailo_ref }}
+      hailo_soc_tag: ${{ needs.build.outputs.hailo_soc_tag }}
+      kernel_version: ${{ needs.build.outputs.kernel_version }}
+      hailort_version: ${{ needs.build.outputs.hailort_version }}
+      board_tools_version: ${{ needs.build.outputs.board_tools_version }}
     secrets: inherit

@@ -35,7 +35,6 @@ jobs:
     permissions:
       contents: read
     with:
-      release: none
       use_cache: true
       ref: ${{ inputs.ref }}
       sbom: ${{ inputs.sbom }}
