@@ -13,7 +13,9 @@ on:
       - kirkstone
       - master
   schedule:
-    # Canary: checks that the default branch still builds from scratch.
+    # From-scratch validation of the default branch. Like every other trigger
+    # here, it also overwrites the continuous prerelease: there is no
+    # "canary-only, publishes nothing" path in this workflow.
     - cron: '0 2 1,15 * *'  # Twice a month, 2 AM UTC (only on default branch)
 
 jobs:

@@ -20,7 +20,7 @@ on:
         required: false
         default: ''
       sbom:
-        description: "none (come sempre); standard = SPDX + cve-check. Attenzione: a cache calda i documenti SPDX arrivano da sstate e non vengono rigenerati, il controllo vero lo fa la build di tag."
+        description: "none (default); standard = SPDX + cve-check. Warning: on a warm cache the SPDX documents come from sstate and are not regenerated; the real check is the tagged release build."
         type: choice
         required: false
         default: 'none'
