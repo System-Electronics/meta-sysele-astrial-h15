@@ -124,7 +124,9 @@ jobs:
         run: |
           set -euo pipefail
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          SHA=$(gh pr view "$BRANCH" --json headRefOid -q .headRefOid)
+          # This job has no checkout step, so gh needs -R: it has no local git
+          # repo to infer the target from otherwise.
+          SHA=$(gh pr view "$BRANCH" -R "${{ github.repository }}" --json headRefOid -q .headRefOid)
 
           if [ "$RESULT" = "success" ]; then
             MSG="✅ Bump poky ${TAG} validated: build completed with no errors."
@@ -143,7 +145,7 @@ jobs:
           fi
           echo "[Run log](${RUN_URL})" >> "$GITHUB_STEP_SUMMARY"
 
-          gh pr comment "$BRANCH" --body "${MSG} [Run](${RUN_URL})"
+          gh pr comment "$BRANCH" -R "${{ github.repository }}" --body "${MSG} [Run](${RUN_URL})"
           gh api "repos/${{ github.repository }}/statuses/${SHA}" \
             -f state="${STATE}" \
             -f context="poky-bump-validation" \
