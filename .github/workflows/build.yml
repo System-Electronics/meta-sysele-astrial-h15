@@ -499,6 +499,11 @@ jobs:
             "meta-sysele-bsp/scripts/uart_boot_fw_loader"
           )
 
+          if ! compgen -G "meta-sysele-bsp/scripts/hailo15_board_tools-*-py3-none-any.whl" >/dev/null; then
+            echo "::error::The hailo15_board_tools wheel is missing from meta-sysele-bsp/scripts"
+            exit 1
+          fi
+
           for script in "${required_scripts[@]}"; do
             if [ ! -s "${script}" ]; then
               echo "::error file=${script}::Required release script is missing or empty"

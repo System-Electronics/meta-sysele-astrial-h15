@@ -2,10 +2,126 @@
 
 ## System Electronics Hailo-15 Development Platform
 
+- [Quickstart](#quickstart) - from a new module to a login prompt
 - [About this layer](#about-this-layer) - what it is, what it depends on, how it is versioned
 - [Building the layer](#building-the-layer) - KAS and the manual route
-- [Quickstart](#quickstart) - from a downloaded release to a login prompt
 - [Full board guide](docs/board-guide.md) - hardware, programming, first boot, troubleshooting
+
+---
+
+## Quickstart
+
+From a new module to a Linux login prompt. You do not need to build anything: building the BSP and
+writing applications are covered in [About this layer](#about-this-layer) and
+[Building the layer](#building-the-layer).
+
+A script does almost everything for you. It prepares your PC, then guides you step by step through
+writing the bootloader and the operating system. What it cannot do is the cabling and the switches
+on the board: they are shown below.
+
+### What you need
+
+- Astrial H15 module and a CM4/CM5 compatible carrier board
+- a PC with Ubuntu 22.04 or newer, native or in WSL on Windows
+- a USB-to-serial cable with **3V3 signalling, never 5V**
+- an Ethernet cable, or a microSD card and reader
+
+### 1. Download the installer into your Downloads folder
+
+Download `astrial_h15_first_flash.sh` from the
+[latest release](https://github.com/System-Electronics/meta-sysele-astrial-h15/releases/latest) and leave it in
+your **Downloads** folder (on WSL the Windows Downloads folder is fine). That is the only file you need: the
+script fetches the images and the flashing tools, which our release includes.
+
+### 2. Start the script
+
+Open an Ubuntu terminal (on Windows, open Ubuntu from the Start menu) as your normal user and run
+**one** of these two commands:
+
+```bash
+bash /mnt/c/Users/*/Downloads/astrial_h15_first_flash.sh
+```
+
+on Windows with WSL, or `bash ~/Downloads/astrial_h15_first_flash.sh` on native Ubuntu. If you prefer not to
+download the script with a browser:
+
+```bash
+mkdir -p ~/astrial && cd ~/astrial
+curl -fLO https://github.com/System-Electronics/meta-sysele-astrial-h15/releases/latest/download/astrial_h15_first_flash.sh
+bash astrial_h15_first_flash.sh
+```
+
+Always start it with `bash`: the downloaded file is not marked as executable.
+
+### 3. What to expect from the script
+
+It asks before it does anything that matters, and you can stop at any point with `Ctrl+C` or by
+answering no. Run it again and it finds what is already done and asks whether to use it or to do it
+again.
+
+1. **The PC.** It installs the missing system packages (it asks for your sudo password), asks which
+   release you want (Enter takes the latest), downloads it and prepares a Python environment with the
+   flashing tool. If something is missing it says what and where to get it.
+2. **The bootloader.** It asks whether to flash now, and shows what to prepare on the board. Do it with
+   the board **not powered**:
+
+   - connect the USB-to-serial cable to the 40-pin header: GND to pin 6, TX to pin 29, RX to pin 7;
+   - set the carrier GPIO voltage to **1.8V**;
+   - select boot from UART with the DIP switches (**switch 1 ON, switch 2 OFF**), or with the RPi boot
+     jumper (nRPIBOOT) fitted.
+
+   ![Serial cable connection](docs/images/serial.png)
+   ![1.8V GPIO Voltage](docs/images/1v8.jpg)
+   ![DIP switches set to programming mode](docs/images/dipswitch1on.png)
+
+   On WSL the script also attaches the USB serial adapter to Linux: it shows the adapter it found, asks
+   you to confirm that it is the cable going to the board, and Windows asks for permission once. Then it
+   asks for the sudo password and tells you when to power the board. Writing takes a few minutes and ends
+   with `SPI Flash Programming Completed Successfully`.
+3. **The operating system.** It asks how to write the image: over Ethernet (TFTP) or with a microSD card.
+   First go back to normal boot, with the board **not powered**:
+
+   - DIP switches **1 OFF and 2 OFF**, or the RPi boot jumper removed;
+   - carrier GPIO voltage back to **3V3**.
+
+   ![DIP switches set to normal boot](docs/images/dipswitch1off.png)
+
+   For TFTP, connect the Ethernet cable between PC and carrier. On a PoE carrier the cable also carries
+   power: use only one power source. On WSL the script prepares the Windows side by itself (a TFTP server,
+   the PC address `10.0.0.2` and a temporary firewall rule): Windows asks for permission and everything is
+   undone at the end. It then tells you to open the serial console in a second terminal, power the board
+   and choose **Update eMMC (wic) from TFTP** in the U-Boot menu. Allow about 20 minutes for the image.
+   When the menu comes back, leave the console free (picocom: `Ctrl+A`, then `Ctrl+X`) and answer the
+   script, which stops the server and restores the network settings.
+
+### 4. When the script ends
+
+The board has its bootloader and its operating system. Power it, pick **Boot from eMMC** (or **Boot
+from SD Card**) in the U-Boot menu and log in with user `root`, password `root`. To check that the Hailo
+accelerator is there:
+
+```bash
+hailortcli scan
+```
+
+The serial console uses the same cable and pins as the flashing: `sudo picocom --baud 115200 /dev/ttyUSB0`.
+
+To develop your own applications, install Hailo's **Vision Processor Software Package** for Hailo-15H from the
+[Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/) (free account). You do not need it
+to flash the board.
+
+If something does not work:
+
+- U-Boot repeats `ARP Retry count exceeded` during the TFTP transfer: the PC network card does not talk
+  to the board directly. Put a switch between the two.
+- No serial port: on WSL the adapter must be attached to Linux, and no other program may hold the port.
+- Flashing fails: switches and jumper are read at power-on only, so power the board off and on again.
+
+### Without the script
+
+To do the steps yourself, or if your setup does not fit the script, follow the
+[Full board guide](docs/board-guide.md). To update a board that already runs Linux, see
+[Updating a running board](docs/board-guide.md#updating-a-running-board).
 
 ---
 
@@ -80,6 +196,9 @@ is the first thing to ask for in a support request.
 ### Licence
 
 MIT, granted by System Electronics BU System Ceramics S.p.a. See `LICENSE`.
+
+`scripts/hailo15_board_tools-*.whl` is Hailo's flashing tool, redistributed under its own MIT licence
+(`scripts/hailo15_board_tools_LICENSE.txt`).
 
 
 ## Building the layer
@@ -157,233 +276,6 @@ DISTRO = "hailo-distro"
 ```
 
 ---
-
----
-
-## Quickstart
-
-### What You Need
-- Astrial H15 board + compatible CM4/CM5 carrier board
-- Ubuntu 20.04+ host computer 
-- FTDI USB-to-serial cable, **3V3 signalling, not 5V**
-- Ethernet cable
-- Internet connection
-
-### Step 1: Download Release Package
-
-Go to [releases page](https://github.com/System-Electronics-Org/meta-sysele-astrial-h15/releases) and download the latest `astrial-h15-yocto-build-<version>.tar.gz` file.
-
-**The archive has no top-level directory**: it unpacks into whatever directory you are in. Give it
-one of its own, and keep one directory per release, so you can tell two of them apart later and go
-back to an older one without downloading it again:
-
-```bash
-mkdir -p ~/astrial/flashing/<version>/release
-cd ~/astrial/flashing/<version>
-tar -xzf ~/Downloads/astrial-h15-yocto-build-<version>.tar.gz -C release
-```
-
-That leaves you with:
-
-```
-~/astrial/flashing/
-  hailo15_env/                                  the virtual environment from Step 2, shared
-  <version>/
-    astrial-h15-yocto-build-<version>.tar.gz
-    release/
-      program_spi_flash.sh                      run the scripts from here
-      hailo15_spi_flash_program
-      uart_boot_fw_loader
-      tftp_server.py
-      meta-hailo-soc/build/tmp/deploy/images/astrial-h15/   the images and binaries
-```
-
-The scripts find the images through a path relative to themselves, so **run them from inside
-`release/`**. From one directory up they will not find anything.
-
-**✓ The tar.gz contains the bootloader, the OS image and all the scripts.**
-
-**One prerequisite is not in it:** the scripts drive the board through Hailo's
-`hailo15_board_tools` Python package, which Hailo distributes through the Developer Zone and
-we do not redistribute. Step 2 below installs it. Without it `program_spi_flash.sh` stops
-before touching the board and tells you so.
-
-### Step 2: Setup Tools and Environment
-
-**Download Hailo board tools:**
-Go to [Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/) and download the Hailo **Vision Processor** Software Package for Hailo-15H. Extract it and copy the
-`hailo15_board_tools-<version>-py3-none-any.whl` file to your release folder.
-
-Take it from the Vision Processor package, not from the Accelerators section: Hailo-10 is a
-different device family and ships different board tools. Whatever you download is the right
-one if it contains a `hailo15_board_tools-*.whl`.
-
-The version must match the Hailo stack of the release you downloaded, and that changes from one
-release to the next. **Check the release notes**: every release lists its stack, the Hailo Vision
-Processor package among them, and that is the version of the wheel to take.
-`program_spi_flash.sh` warns if the installed one differs, but it cannot fetch the right one for you.
-
-Create it **next to** the release directories, not inside one: it is the same for every release and
-you want it to survive when you delete an old one.
-
-```bash
-cd ~/astrial/flashing
-python3 -m venv hailo15_env
-source hailo15_env/bin/activate
-pip install /path/to/hailo15_board_tools-<version>-py3-none-any.whl tftpy
-sudo apt-get install u-boot-tools
-```
-
-Activate it again in every new shell before running any of the scripts:
-
-```bash
-source ~/astrial/flashing/hailo15_env/bin/activate
-```
-
-The scripts invoke the Hailo tools through `sudo $(which python3)`, so without the environment active
-they pick the system Python and fail to find the package.
-
-Configure USB permissions:
-```bash
-sudo tee /etc/udev/rules.d/11-ftdi.rules > /dev/null << EOF
-SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6011", GROUP="plugdev", MODE="0664"
-EOF
-sudo udevadm control --reload-rules
-```
-
-### Step 3: Set Up the Hardware
-
-Do all of this with the board **unpowered**. Nothing here needs it on, and the DIP switches are read
-at power-on.
-
-1. Mount the Astrial H15 SoM on your carrier board.
-2. Connect the FTDI cable to the **40-pin header (40PH)**: GND to pin 6, TX to pin 29, RX to
-   pin 7. The cable must be a **3V3** one. A 5V cable can damage the board.
-3. Set the carrier board's GPIO voltage to **1.8V**.
-4. Set the DIP switches to programming mode: **switch 1 ON, switch 2 OFF**.
-
-![1.8V GPIO Voltage](docs/images/1v8.jpg)
-
-### Step 4: Flash the Bootloader
-
-Power the board now, either from the carrier's own supply or over PoE. Then:
-
-```bash
-./program_spi_flash.sh
-```
-
-Run it from the directory where you extracted the release, with the virtual environment from Step 2
-active. It takes about five minutes and ends with `SPI Flash Programming Completed Successfully`.
-
-If the board is not detected, check the serial device first. **On WSL the USB serial adapter has to
-be attached to the Linux side**, with `usbipd`, or `/dev/ttyUSB0` never appears no matter how the
-cable is wired.
-
-This writes the whole SPI-NOR set: SCU bootloader and firmware, U-Boot and its device tree, TF-A and
-the customer certificate. They are a matched set and are always written together.
-
-When it finishes, **power the board down** and set the DIP switches back to normal boot:
-**switch 1 OFF, switch 2 OFF**.
-
-### Step 5: Choose How to Write the System
-
-The bootloader is in place, but the board has no operating system yet. There are two ways to put one
-there, and a third for later updates. Pick one now and prepare it with the board still off.
-
-| Route | What you need | Writes to |
-|---|---|---|
-| **TFTP** | an Ethernet cable and a TFTP server on your host | eMMC or microSD, blank or not |
-| **SD card** | a card reader on your host | microSD |
-| SWU | a board that already runs Linux | eMMC, as an update rather than a first installation |
-
-TFTP is the one to prefer if you have the cable: it needs no card reader, it writes to a blank eMMC,
-and it puts the image where the board boots from in production.
-
-**If you chose TFTP**, connect the Ethernet cable between host and board now, set your host to the
-static address `10.0.0.2`, and start the server. The board uses `10.0.0.1`. Full instructions are in
-[Setting Up TFTP Server](docs/board-guide.md#setting-up-tftp-server).
-
-> On a PoE carrier the Ethernet cable also carries power. Either power the board from PoE alone, or
-> disable PoE on the carrier and keep using its own supply. Do not leave both: decide which one feeds
-> the board before plugging the cable in.
-
-**If you chose the SD card**, write it now, from the release you extracted in Step 1 (the image's
-name carries the release version, e.g. `core-image-hailo-dev-astrial-h15-v1.2.3.wic`):
-
-```bash
-sudo dd if=core-image-hailo-dev-astrial-h15-*.wic \
-        of=/dev/sdX bs=4M status=progress
-sync
-```
-
-Replace `/dev/sdX` with your card reader's device, and check it twice: `dd` writes wherever you point
-it. Then insert the card in the carrier.
-
-**SWU** updates a board that already runs Linux; it is not a route for a first installation. The
-release ships a `.swu`, SWUpdate is enabled in this board's U-Boot, and the update runs unattended,
-launched from the board itself:
-
-```bash
-/etc/run_swupdate.sh -b -s 10.0.0.2 -r hailo-update-image-astrial-h15.swu
-```
-
-The board records the request, reboots into `swupdate-image`, fetches the file from the TFTP server,
-writes it to the eMMC and comes back up on the new system. Nothing needs to be typed at the console
-while it runs. `swupdate-image` carries no sshd, so for the few minutes the transfer takes the board
-answers ping but refuses port 22: that is the update working, not a board that has gone.
-
-> **An update moves the boot source.** `spl_boot_source` goes from `nor` to `mmc21`, because the
-> `.swu` runs `update_fw_env.sh` and moves U-Boot from the SPI-NOR to the eMMC boot partition. It
-> happens on every update, not only on a first installation. Afterwards a corrupted eMMC leaves the
-> board with no bootloader, where before it would still have come up from the SPI-NOR, which an
-> update does not touch.
-
-### Step 6: Power On and Install
-
-Open the serial terminal first, so you see the board from the start:
-
-```bash
-sudo picocom --baud 115200 /dev/ttyUSB0
-```
-
-Power the board on. U-Boot shows its boot menu.
-
-**If you chose TFTP**, pick the entry that matches where you want the system:
-
-- `Update eMMC (wic) from TFTP`
-- `Update SDCARD (wic) from TFTP`
-
-The board downloads the image into RAM and writes it from the first block, so the target does not
-need to be formatted or even written before. It takes a few minutes, and the menu comes back when it
-is done. Then boot it: `Boot from eMMC` or `Boot from SD Card`.
-
-**If you wrote an SD card**, pick `Boot from SD Card`.
-
-Either way you end at the login prompt:
-
-```
-root@astrialh15:~#
-```
-
-**Login: root, password root.**
-
-### Step 7: Verify Everything Works
-
-```bash
-# Check Hailo driver
-lsmod | grep hailo
-
-# Test Hailo hardware
-hailortcli scan
-
-# Test Python/AI tools
-python3 -c "import hailort; print('PyHailort OK')"
-
-# Test network
-ping 8.8.8.8
-```
-
-**🎉 Success! Your Astrial H15 is now ready for AI development.**
 
 ---
 
