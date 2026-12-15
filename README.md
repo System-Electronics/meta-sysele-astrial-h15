@@ -2,18 +2,16 @@
 
 ## System Electronics Hailo-15 Development Platform
 
-- [Quickstart](#quickstart) - from a new module to a login prompt
-- [About this layer](#about-this-layer) - what it is, what it depends on, how it is versioned
-- [Building the layer](#building-the-layer) - KAS and the manual route
-- [Full board guide](docs/board-guide.md) - hardware, programming, first boot, troubleshooting
+- [Quickstart](#quickstart) - from a new module to a login prompt.
+- [About this layer](#about-this-layer) - what it is, what it depends on, how it is versioned.
+- [Building the layer](#building-the-layer) - KAS and the manual route.
+- [Full board guide](docs/board-guide.md) - hardware, programming, first boot, troubleshooting.
 
 ---
 
 ## Quickstart
 
-From a new module to a Linux login prompt. You do not need to build anything: building the BSP and
-writing applications are covered in [About this layer](#about-this-layer) and
-[Building the layer](#building-the-layer).
+From a new module to the Linux login prompt. 
 
 A script does almost everything for you. It prepares your PC, then guides you step by step through
 writing the bootloader and the operating system. What it cannot do is the cabling and the switches
@@ -21,10 +19,10 @@ on the board: they are shown below.
 
 ### What you need
 
-- Astrial H15 module and a CM4/CM5 compatible carrier board
-- a PC with Ubuntu 22.04 or newer, native or in WSL on Windows
-- a USB-to-serial cable with **3V3 signalling, never 5V**
-- an Ethernet cable, or a microSD card and reader
+- Astrial H15 module and a CM5 compatible carrier board.
+- a PC with Ubuntu 22.04 or newer, native or in WSL on Windows.
+- a USB-to-serial cable: **3V3, never 5V**.
+- an Ethernet cable, or a microSD card and reader.
 
 ### 1. Download the installer into your Downloads folder
 
@@ -61,7 +59,7 @@ again.
 
 1. **The PC.** It installs the missing system packages (it asks for your sudo password), asks which
    release you want (Enter takes the latest), downloads it and prepares a Python environment with the
-   flashing tool. If something is missing it says what and where to get it.
+   flashing tool. If something is missing it says it.
 2. **The bootloader.** It asks whether to flash now, and shows what to prepare on the board. Do it with
    the board **not powered**:
 
@@ -105,6 +103,7 @@ hailortcli scan
 ```
 
 The serial console uses the same cable and pins as the flashing: `sudo picocom --baud 115200 /dev/ttyUSB0`.
+(it might not always be *ttyUSB0*)
 
 To develop your own applications, install Hailo's **Vision Processor Software Package** for Hailo-15H from the
 [Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/) (free account). You do not need it
