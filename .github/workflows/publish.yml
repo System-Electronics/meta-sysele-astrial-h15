@@ -186,8 +186,7 @@ jobs:
 
             - Commit: ${{ github.sha }}
             - Built: ${{ github.event.head_commit.timestamp }}
-            - Board tools required: `hailo15_board_tools` ${{ inputs.board_tools_version }},
-              from the Hailo Vision Processor Software Package. See the README.
+            - Board tools: `hailo15_board_tools` ${{ inputs.board_tools_version }}, included in the archive.
           files: |
             ${{ env.ARCHIVE_NAME }}.tar.gz
             ${{ env.ARCHIVE_NAME }}.tar.gz.md5
@@ -207,6 +206,9 @@ jobs:
         if: inputs.release == 'tagged'
         run: |
           cat > RELEASE_NOTES.txt <<'NOTES_EOF'
+          **First flash? Download only `astrial_h15_first_flash.sh` and follow the
+          [README](https://github.com/${{ github.repository }}#quickstart).** It fetches the rest.
+
           ${{ inputs.changelog }}
 
           **Stack:**
@@ -251,12 +253,11 @@ jobs:
 
           Verify either downloaded archive against its own `.md5` file: `md5sum -c <filename>.md5`.
 
-          **Prerequisite, not included in the archive:** flashing the SPI needs Hailo's
-          `hailo15_board_tools` Python package, version **${{ inputs.board_tools_version }}**.
-          Take it from the Hailo Vision Processor Software Package for Hailo-15H on the
-          [Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/) and
-          install it as described in the README. `program_spi_flash.sh` checks for it and
-          stops with instructions if it is missing.
+          **Flashing tools:** the archive includes Hailo's `hailo15_board_tools` Python package, version
+          **${{ inputs.board_tools_version }}**, under the MIT licence (see `hailo15_board_tools_LICENSE.txt`).
+          The Hailo Vision Processor Software Package is not needed to flash; it is the one to install to
+          develop applications, from the
+          [Hailo Developer Zone](https://hailo.ai/developer-zone/software-downloads/).
           NOTES_EOF
 
       - name: Publish the release for the pushed tag
@@ -268,6 +269,7 @@ jobs:
           name: Astrial H15 BSP ${{ github.ref_name }}
           body_path: RELEASE_NOTES.txt
           files: |
+            release-files/astrial_h15_first_flash.sh
             ${{ env.ARCHIVE_NAME }}.tar.gz
             ${{ env.ARCHIVE_NAME }}.tar.gz.md5
             RELEASE_NOTES.txt

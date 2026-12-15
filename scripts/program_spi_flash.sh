@@ -7,11 +7,10 @@
 # for the Astrial H15 board. Run this script after building the Yocto image.
 #
 # Prerequisites:
-# - Hailo-15 board tools installed in virtual environment (see README, "Setup
-#   Tools and Environment"). They are NOT part of this archive: the wheel comes
-#   from the Hailo Vision Processor Software Package.
+# - Hailo-15 board tools installed in virtual environment (see the README
+#   Quickstart). The wheel is part of this archive.
 # - Board connected via USB-Serial (typically /dev/ttyUSB0)
-# - DIP switches set to programming mode (1=ON, 2=OFF)
+# - Boot from UART: DIP switches 1=ON, 2=OFF, or RPi boot jumper fitted
 # - Built Yocto image artifacts available
 # - Root privileges (sudo) for serial port access
 #
@@ -41,7 +40,7 @@ done
 
 # Version of hailo15_board_tools that matches the Hailo stack this layer builds
 # against. Tracks the meta-hailo refspec in kas/astrial-h15-vpu-base.yml, so it
-# changes when that does.
+# changes when that does. Any patch release of the same line is accepted.
 HAILO_BOARD_TOOLS_VERSION="1.12.0"
 
 # The two programs below are thin wrappers around the hailo15_board_tools Python
@@ -55,17 +54,15 @@ if ! "$PYTHON_BIN" -c "import hailo15_board_tools" >/dev/null 2>&1; then
 
 ERROR: the Python package hailo15_board_tools is not available to $PYTHON_BIN
 
-This package is not shipped in this archive. It is part of the Hailo Vision
-Processor Software Package, which you download from the Hailo Developer Zone:
-
-    https://hailo.ai/developer-zone/software-downloads/
-
-Take hailo15_board_tools-${HAILO_BOARD_TOOLS_VERSION}-py3-none-any.whl out of it and install it:
+The wheel is in this folder. Install it in a virtual environment:
 
     python3 -m venv hailo15_env
     source hailo15_env/bin/activate
-    pip install hailo15_board_tools-${HAILO_BOARD_TOOLS_VERSION}-py3-none-any.whl
-    pip install tftpy
+    pip install ./hailo15_board_tools-${HAILO_BOARD_TOOLS_VERSION%.*}.*-py3-none-any.whl tftpy
+
+Older releases do not include it: take the hailo15_board_tools
+${HAILO_BOARD_TOOLS_VERSION%.*}.x wheel from the Hailo Vision Processor Software
+Package (Hailo Developer Zone: https://hailo.ai/developer-zone/software-downloads/).
 
 Then run this script again with that virtual environment active. If it is
 already active, check that "which python3" points inside it.
@@ -76,8 +73,8 @@ fi
 
 INSTALLED_BOARD_TOOLS=$("$PYTHON_BIN" -c     "from importlib.metadata import version; print(version('hailo15_board_tools'))" 2>/dev/null     || echo "unknown")
 
-if [ "$INSTALLED_BOARD_TOOLS" != "$HAILO_BOARD_TOOLS_VERSION" ]; then
-    echo "WARNING: hailo15_board_tools is $INSTALLED_BOARD_TOOLS, this release expects $HAILO_BOARD_TOOLS_VERSION" >&2
+if [[ "$INSTALLED_BOARD_TOOLS" != "${HAILO_BOARD_TOOLS_VERSION%.*}".* ]]; then
+    echo "WARNING: hailo15_board_tools is $INSTALLED_BOARD_TOOLS, this release expects ${HAILO_BOARD_TOOLS_VERSION%.*}.x" >&2
     echo "         Flashing may still work, but the two are not known to match." >&2
 fi
 
@@ -186,8 +183,9 @@ if [ $? -eq 0 ]; then
     echo ""
     echo "Next steps:"
     echo "1. Power down the board"
-    echo "2. Set DIP switches to normal boot mode (1=OFF, 2=OFF)"
-    echo "3. Power on the board to verify U-Boot menu appears"
+    echo "2. Back to normal boot: DIP switches 1=OFF and 2=OFF, or remove the RPi boot jumper"
+    echo "3. Set the carrier GPIO voltage (IO VREF) back to 3V3"
+    echo "4. Power on the board to verify the U-Boot menu appears"
     echo ""
     if [ "$WITH_B_SLOT" = "1" ]; then
         echo "The B slot holds a copy of the firmware. The SCU bootloader uses it only"

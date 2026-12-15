@@ -4,7 +4,7 @@ The full procedure for bringing up an Astrial H15 board: hardware, environment, 
 boot and troubleshooting.
 
 For what this layer is, how it is built and how it is versioned, see the
-[README](../README.md). For the short path from a downloaded release to a login prompt, see its
+[README](../README.md). For the short path from a downloaded release to a login prompt, see
 [Quickstart](../README.md#quickstart).
 
 ## Contents
@@ -16,6 +16,7 @@ For what this layer is, how it is built and how it is versioned, see the
 5. [Board Configuration](#board-configuration)
 6. [Initial Board Programming](#initial-board-programming)
 7. [Operating System Installation](#operating-system-installation)
+   - [Updating a running board](#updating-a-running-board)
 8. [First Boot and Validation](#first-boot-and-validation)
 9. [Troubleshooting](#troubleshooting)
 10. [Support](#support)
@@ -71,7 +72,7 @@ The board features configuration DIP switches for different boot modes:
 
 ### Hardware Requirements
 
-- Host computer running Ubuntu 20.04 LTS or newer
+- Host computer running Ubuntu 22.04 LTS or newer
 - Minimum 8GB RAM, 100GB free disk space
 - USB ports for serial connection
 - Ethernet port or adapter
@@ -79,7 +80,7 @@ The board features configuration DIP switches for different boot modes:
 
 ### Software Requirements
 
-- Python 3.8 or newer
+- Python 3.9 or newer
 - Git version control system
 - Build tools (will be installed during setup)
 
@@ -89,48 +90,74 @@ The board features configuration DIP switches for different boot modes:
 
 ### Installing Hailo-15 Board Tools
 
-> The short version, with the directory layout it expects, is in the
-> [Quickstart](../README.md#step-2-setup-tools-and-environment). This section covers the same
-> ground in more detail.
-
-
-1. **Download Hailo Software Package**
-
-Download the Hailo Vision Processor Software Package from:
-[https://hailo.ai/developer-zone/software-downloads/](https://hailo.ai/developer-zone/software-downloads/)
-
-2. **Extract the Software Package**
+The installer described in the [Quickstart](../README.md#quickstart) does the whole of this section for you.
+To stop after the preparation, without flashing:
 
 ```bash
-tar -xzf hailo_vision_processor_sw_package_<version>.tar.gz
-cd hailo_vision_processor_sw_package_<version>/tools
+bash astrial_h15_first_flash.sh --prepare-only
 ```
 
-3. **Create Python Virtual Environment**
+To do it by hand:
+
+**1. The release.** Download `astrial-h15-yocto-build-<version>.tar.gz` from the
+[releases page](https://github.com/System-Electronics/meta-sysele-astrial-h15/releases). The archive has no
+top-level directory: it unpacks into whatever directory you are in. Give it one of its own, one directory
+per release:
 
 ```bash
-python3 -m virtualenv hailo15_env
-source hailo15_env/bin/activate
+mkdir -p ~/astrial/flashing/<version>/release
+cd ~/astrial/flashing/<version>
+tar -xzf ~/Downloads/astrial-h15-yocto-build-<version>.tar.gz -C release
 ```
 
-4. **Install Board Tools**
+```
+~/astrial/flashing/
+  hailo15_env_1.12/                             the Python environment below, shared by releases
+  <version>/
+    astrial-h15-yocto-build-<version>.tar.gz
+    release/
+      program_spi_flash.sh                      run the scripts from here
+      hailo15_spi_flash_program
+      uart_boot_fw_loader
+      tftp_server.py
+      core-image-hailo-dev-astrial-h15-<version>.wic
+```
+
+The scripts find the images relative to themselves, so **run them from inside `release/`**.
+
+**2. The Hailo board tools.** The release archive includes the `hailo15_board_tools` Python package
+(`hailo15_board_tools-<version>-py3-none-any.whl`, Hailo's MIT-licensed flashing tool), next to the scripts.
+Create the environment **next to** the release directories, so it survives when you delete an old release:
 
 ```bash
-pip install hailo15_board_tools-<VERSION>.whl
-sudo apt-get install u-boot-tools
+sudo apt-get install python3-venv u-boot-tools picocom
+cd ~/astrial/flashing
+python3 -m venv hailo15_env_1.12
+source hailo15_env_1.12/bin/activate
+pip install ~/astrial/flashing/<version>/release/hailo15_board_tools-*-py3-none-any.whl tftpy
 ```
 
-5. **Configure USB Device Rules**
+Releases older than the one that added the wheel do not include it: take it from Hailo's **Vision Processor**
+Software Package 1.12.x for Hailo-15H ([Developer Zone](https://hailo.ai/developer-zone/software-downloads/),
+not a package from the Accelerators section), in its `tools/` folder.
+
+Activate it again in every new shell before running the scripts, which call the Hailo tools through
+`sudo $(which python3)`:
 
 ```bash
-sudo vim /etc/udev/rules.d/11-ftdi.rules
+source ~/astrial/flashing/hailo15_env_1.12/bin/activate
 ```
 
-Add the following line:
+**3. Serial adapter.** On WSL the USB serial adapter has to be attached to Linux, from a Windows PowerShell,
+or `/dev/ttyUSB0` never appears:
+
+```powershell
+usbipd list                          # find the BUSID of the serial adapter
+usbipd bind --busid <BUSID>          # once only, as administrator
+usbipd attach --wsl --busid <BUSID>  # every time the adapter is plugged in
 ```
-# FT4232/FT4232H 
-SUBSYSTEM=="usb", ATTR{idVendor}=="0403", ATTR{idProduct}=="6011", GROUP="plugdev", MODE="0664"
-```
+
+Then continue with [Initial Board Programming](#initial-board-programming).
 
 ### Option 1: Using Prebuilt Images (Quick Start)
 
@@ -201,6 +228,9 @@ Before initial programming, configure the DIP switches for SPI programming mode:
 - Switch 1: **ON**
 - Switch 2: **OFF**
 
+Alternatively, fit the **RPi boot jumper** (nRPIBOOT) of the carrier: the board boots from UART with the
+DIP switches left in normal position.
+
 ---
 
 ## Initial Board Programming
@@ -223,13 +253,15 @@ bitbake core-image-hailo-dev
 
 The meta layer includes a pre-configured script for SPI flash programming. From your meta layer directory:
 
-**Note**: If using prebuilt images, copy and unzip the file directly in the script folder
+**Note**: with prebuilt images, run the script from the folder where the release was extracted
+(`~/astrial/flashing/<version>/release` if you used the installer), with the Python environment active:
 
 ```bash
-cp astrial-h15-yocto-build-<version>.tar.gz meta-sysele-bsp/scripts/
-cd meta-sysele-bsp/scripts/
-tar -xzf astrial-h15-yocto-build-<version>.tar.gz
+source ~/astrial/flashing/hailo15_env_1.12/bin/activate
+./program_spi_flash.sh
 ```
+
+When building from source, from your meta layer directory:
 
 ```bash
 ./scripts/program_spi_flash.sh
@@ -261,33 +293,46 @@ After successful programming, power down the board and restore DIP switches:
 - Switch 1: **OFF**
 - Switch 2: **OFF**
 
+If you used the RPi boot jumper, remove it.
+
 ---
 
 ## Operating System Installation
 
 ### Setting Up TFTP Server
 
+> **PoE carriers:** the Ethernet cable also carries power. Power the board from PoE alone, or disable PoE on
+> the carrier and keep its own supply. Do not leave both.
+>
+> **Direct cable:** if U-Boot repeats `ARP Retry count exceeded`, the PC network card does not talk to the board
+> directly. Put a switch between the two.
+>
+> **WSL:** the board cannot reach a server inside WSL, so the server runs on Windows. The installer prepares it
+> (`astrial_h15_tftp_windows.ps1` and `tftp_server_windows.py` in the release): a TFTP server, the address
+> `10.0.0.2` and a temporary firewall rule, all removed when the server stops. The board asks for the image under
+> the name `core-image-hailo-dev-astrial-h15.wic`, without the version.
+
 1. **Install TFTP Server Tools**
 
 ```bash
-source hailo15_env/bin/activate
-pip install tftpy
+source ~/astrial/flashing/hailo15_env_1.12/bin/activate
+pip install tftpy   # already there if you used the installer
 ```
 
 2. **Start TFTP Server**
 
 #### Option A: Using Prebuilt Images
 
-**Note**: If using prebuilt images, serve directly from the downloaded directory (unzip the release file only if you didn't it already for the "SPI Flash programming"):
+Serve directly from the folder where the release was extracted:
 
 ```bash
-cp astrial-h15-yocto-build-<version>.tar.gz meta-sysele-bsp/scripts/
-cd meta-sysele-bsp/scripts/
-tar -xzf astrial-h15-yocto-build-<version>.tar.gz
-sudo $(which python3) ./tftp_server.py --port 69  .
+cd ~/astrial/flashing/<version>/release
+sudo $(which python3) ./tftp_server.py --port 69 .
 ```
 
-**Note**: Be sure that the folder contains the .wic file from the zip
+With WSL, run the TFTP server on Windows: the board cannot reach a server inside WSL.
+
+**Note**: Be sure that the folder contains the .wic file of the release
 
 #### Option B: Using Built Images
 
@@ -404,6 +449,28 @@ MMC write: dev # 1, block # 0, count 4474157 ...
 - **Total time**: Allow 10-15 minutes total for the complete process
 
 **Note**: If you see `Filename 'fitImage'` instead of the .wic file, you selected the wrong menu option. Use the `bootmenu` command to return to the menu and select "Update eMMC (wic) from TFTP".
+
+---
+
+## Updating a running board
+
+SWUpdate updates a board that already runs Linux; it is not a way to install a blank one. Every
+release ships a `.swu`. Serve it with the TFTP server above, under the name
+`hailo-update-image-astrial-h15.swu`, and launch the update from the board:
+
+```bash
+/etc/run_swupdate.sh -b -s 10.0.0.2 -r hailo-update-image-astrial-h15.swu
+```
+
+The board records the request, reboots into `swupdate-image`, fetches the file, writes it to the eMMC
+and comes back on the new system. Nothing needs to be typed at the console while it runs.
+`swupdate-image` carries no SSH server, so for a few minutes the board answers ping but refuses port
+22: that is the update working.
+
+> **An update moves the boot source.** `spl_boot_source` goes from `nor` to `mmc21`, which moves
+> U-Boot from the SPI-NOR to the eMMC boot partition. It happens on every update. Afterwards a
+> corrupted eMMC leaves the board with no bootloader, where before it would still have come up from
+> the SPI-NOR.
 
 ---
 
