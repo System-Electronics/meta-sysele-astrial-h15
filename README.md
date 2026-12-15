@@ -64,12 +64,16 @@ again.
    the board **not powered**:
 
    - connect the USB-to-serial cable to the 40-pin header: GND to pin 6, TX to pin 29, RX to pin 7;
+  
+     ![Serial cable connection](docs/images/serial.png)
+     
    - set the carrier GPIO voltage to **1.8V**;
+
+     ![1.8V GPIO Voltage](docs/images/1v8.jpg)
+     
    - select boot from UART with the DIP switches (**switch 1 ON, switch 2 OFF**), or with the RPi boot
      jumper (nRPIBOOT) fitted.
-
-   ![Serial cable connection](docs/images/serial.png)
-   ![1.8V GPIO Voltage](docs/images/1v8.jpg)
+ 
    ![DIP switches set to programming mode](docs/images/dipswitch1on.png)
 
    On WSL the script also attaches the USB serial adapter to Linux: it shows the adapter it found, asks
