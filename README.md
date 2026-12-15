@@ -86,8 +86,6 @@ again.
    - DIP switches **1 OFF and 2 OFF**, or the RPi boot jumper removed;
    - carrier GPIO voltage back to **3V3**.
 
-   ![DIP switches set to normal boot](docs/images/dipswitch1off.png)
-
    For TFTP, connect the Ethernet cable between PC and carrier. On a PoE carrier the cable also carries
    power: use only one power source. On WSL the script prepares the Windows side by itself (a TFTP server,
    the PC address `10.0.0.2` and a temporary firewall rule): Windows asks for permission and everything is
