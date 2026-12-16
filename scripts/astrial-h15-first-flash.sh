@@ -10,7 +10,7 @@
 # It can be run again at any time: what is already installed is found, and you
 # choose whether to use it or to install it again.
 #
-# Usage: bash astrial_h15_first_flash.sh [options]
+# Usage: bash astrial-h15-first-flash.sh [options]
 #   --version vX.Y.Z     release to use (default: asked, the latest one proposed)
 #   --dir PATH           working folder (default: ~/astrial/flashing)
 #   --archive PATH       release archive you already downloaded

@@ -3,7 +3,7 @@
     Serves the Astrial H15 operating system image over TFTP from a Windows PC.
 
 .DESCRIPTION
-    Normally started by astrial_h15_first_flash.sh from WSL. It can be run by hand too:
+    Normally started by astrial-h15-first-flash.sh from WSL. It can be run by hand too:
 
         powershell -ExecutionPolicy Bypass -File astrial_h15_tftp_windows.ps1 `
             -Wic C:\path\to\core-image-hailo-dev-astrial-h15-vX.Y.Z.wic `
