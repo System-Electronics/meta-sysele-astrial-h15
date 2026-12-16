@@ -26,7 +26,7 @@ on the board: they are shown below.
 
 ### 1. Download the installer into your Downloads folder
 
-Download `astrial_h15_first_flash.sh` from the
+Download `astrial-h15-first-flash.sh` from the
 [latest release](https://github.com/System-Electronics/meta-sysele-astrial-h15/releases/latest) and leave it in
 your **Downloads** folder (on WSL the Windows Downloads folder is fine). That is the only file you need: the
 script fetches the images and the flashing tools, which our release includes.
@@ -37,16 +37,16 @@ Open an Ubuntu terminal (on Windows, open Ubuntu from the Start menu) as your no
 **one** of these two commands:
 
 ```bash
-bash /mnt/c/Users/*/Downloads/astrial_h15_first_flash.sh
+bash /mnt/c/Users/*/Downloads/astrial-h15-first-flash.sh
 ```
 
-on Windows with WSL, or `bash ~/Downloads/astrial_h15_first_flash.sh` on native Ubuntu. If you prefer not to
+on Windows with WSL, or `bash ~/Downloads/astrial-h15-first-flash.sh` on native Ubuntu. If you prefer not to
 download the script with a browser:
 
 ```bash
 mkdir -p ~/astrial && cd ~/astrial
-curl -fLO https://github.com/System-Electronics/meta-sysele-astrial-h15/releases/latest/download/astrial_h15_first_flash.sh
-bash astrial_h15_first_flash.sh
+curl -fLO https://github.com/System-Electronics/meta-sysele-astrial-h15/releases/latest/download/astrial-h15-first-flash.sh
+bash astrial-h15-first-flash.sh
 ```
 
 Always start it with `bash`: the downloaded file is not marked as executable.

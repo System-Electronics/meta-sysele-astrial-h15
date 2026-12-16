@@ -206,7 +206,7 @@ jobs:
         if: inputs.release == 'tagged'
         run: |
           cat > RELEASE_NOTES.txt <<'NOTES_EOF'
-          **First flash? Download only `astrial_h15_first_flash.sh` and follow the
+          **First flash? Download only `astrial-h15-first-flash.sh` and follow the
           [README](https://github.com/${{ github.repository }}#quickstart).** It fetches the rest.
 
           ${{ inputs.changelog }}
@@ -269,7 +269,7 @@ jobs:
           name: Astrial H15 BSP ${{ github.ref_name }}
           body_path: RELEASE_NOTES.txt
           files: |
-            release-files/astrial_h15_first_flash.sh
+            release-files/astrial-h15-first-flash.sh
             ${{ env.ARCHIVE_NAME }}.tar.gz
             ${{ env.ARCHIVE_NAME }}.tar.gz.md5
             RELEASE_NOTES.txt

@@ -94,7 +94,7 @@ The installer described in the [Quickstart](../README.md#quickstart) does the wh
 To stop after the preparation, without flashing:
 
 ```bash
-bash astrial_h15_first_flash.sh --prepare-only
+bash astrial-h15-first-flash.sh --prepare-only
 ```
 
 To do it by hand:
